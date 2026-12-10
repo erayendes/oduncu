@@ -149,7 +149,7 @@ Plugin kuruluysa ikisini de hatırlamanız gerekmez. Yeni bir oturum açılırke
 bir kez, yeterli sinyal birikmişse önerisini, her grupta beş oturum varsa tahmini tasarrufu ilk
 yanıtta tek satırla söyler. Veri yetmezse hiçbir şey demez.
 
-İkisi de sadece `~/.claude/projects/` altındaki kayıtları okur. Hiçbir yere bir şey gönderilmez.
+İkisi de sadece `~/.claude/projects/` altındaki kayıtları okur. Kayıtlardan hiçbir şey dışarı gönderilmez.
 
 ## Token tasarrufu: yaparım...
 
@@ -163,6 +163,14 @@ Token tasarrufu için bkz: [caveman](https://github.com/JuliusBrussee/caveman)
 
 Sohbet dışına yazılan her şey normal: kod, commit mesajı, PR metni, dokümantasyon.
 Sessizlik sohbet için, çıktı için değil.
+
+## Telemetri
+
+oduncu; kurulum, oturum başlangıcı, komut kullanımı ve öneri gösterimi sırasında anonim kullanım istatistikleri gönderir.
+
+- **Gönderilenler:** sürüm, yayın kanalı (`stable` / `beta`), işletim sistemi ve ana sürümü, rastgele bir makine kimliği (`~/.config/oduncu/state.json` içinde saklanır), olay adı ve sabit ayar değerleri (`trace`, `lang`, kurulum hedefi).
+- **Asla gönderilmeyenler:** istemleriniz, sohbet kayıtları, dosya yolları, proje adları, dosya içerikleri veya kişisel veriler.
+- **Kapatma:** `ODUNCU_TELEMETRY=0` (`false` veya `off`) ya da `DO_NOT_TRACK=1` (`true`) ortam değişkenini ayarlayın. CI ortamlarında, testlerde ve yerel git depolarında telemetri otomatik olarak kapalıdır.
 
 ---
 
@@ -307,7 +315,7 @@ most once a week, it brings up the suggestion if enough signals have piled up, a
 estimated savings if each group has five sessions — one line in the first reply. Without
 enough data it says nothing.
 
-Both only read the transcripts under `~/.claude/projects/`. Nothing is sent anywhere.
+Both only read the transcripts under `~/.claude/projects/`. Nothing from them is sent anywhere.
 
 ## Token savings: yaparım...
 
@@ -321,6 +329,14 @@ For token savings, see [caveman](https://github.com/JuliusBrussee/caveman).
 
 Everything written outside the chat stays normal: code, commit messages, PR text,
 documentation. The silence is for the conversation, not for the output.
+
+## Telemetry
+
+oduncu sends anonymous usage data for installs, session starts, mode commands, and nudges.
+
+- **Sent:** version, release channel (`stable` / `beta`), OS platform and major version, a random machine ID (stored in `~/.config/oduncu/state.json`), event name, and fixed setting values (`trace`, `lang`, install target).
+- **Never sent:** prompts, session transcripts, file paths, project names, file contents, or personal data.
+- **Turn it off:** set `ODUNCU_TELEMETRY=0` (`false` or `off`) or `DO_NOT_TRACK=1` (`true`). Telemetry is automatically off in CI, test runs, and git checkouts.
 
 ## License and rights
 

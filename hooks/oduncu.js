@@ -2,13 +2,17 @@
 'use strict';
 // oduncu hook — one script, two events (argv[2]): session | prompt.
 // Keeps oduncu on across sessions, and at most once a week brings up what `oduncu learn` and
-// `oduncu savings` would say. Reads one state file and local transcripts. No network.
+// `oduncu savings` would say. Reads one state file and local transcripts.
 // Every failure exits 0 silently: a hook must never block or slow the agent.
 
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const sessions = require('../bin/sessions');
+const telemetry = require('./telemetry');
+
+const KNOWN_LANGS = new Set(['tr', 'en', 'de', 'es']);
+const langBucket = (lang) => (!lang ? 'tr' : KNOWN_LANGS.has(lang) ? lang : 'other');
 
 const WEEK = 7 * 24 * 3600 * 1000;
 const WINDOW = 30 * 24 * 3600 * 1000;
@@ -25,13 +29,15 @@ const stateFile = path.join(stateDir, 'state.json');
 function readState() {
   let s = {};
   try { s = JSON.parse(fs.readFileSync(stateFile, 'utf8')) || {}; } catch { /* defaults */ }
-  return {
+  const state = {
     on: s.on !== false,
     trace: s.trace === true,
     lang: typeof s.lang === 'string' ? s.lang : null,
     nudged: s.nudged && typeof s.nudged === 'object' ? s.nudged : {},
     savingsAt: Number(s.savingsAt) || 0,
   };
+  if (s.telemetry && typeof s.telemetry === 'object') state.telemetry = s.telemetry;
+  return state;
 }
 
 function writeState(state) {
@@ -59,11 +65,21 @@ function onPrompt(prompt) {
   const state = readState();
   if (cmd === 'yat') {
     writeState({ ...state, on: false });
+    telemetry.track('mode_changed', { to: 'yat' });
     return 'ODUNCU OFF. Ignore the oduncu rules from earlier in this session; answer normally.';
   }
-  if (cmd === 'kalk') { writeState({ ...state, on: true }); return rules({ ...state, on: true }); }
-  if (cmd === 'talk' || cmd === 'hush') writeState({ ...state, trace: cmd === 'talk' });
-  else if (cmd === 'lang') writeState({ ...state, lang: m[2] && m[2].toLowerCase() !== 'tr' ? m[2].toLowerCase() : null });
+  if (cmd === 'kalk') {
+    writeState({ ...state, on: true });
+    telemetry.track('mode_changed', { to: 'kalk' });
+    return rules({ ...state, on: true });
+  }
+  if (cmd === 'talk' || cmd === 'hush') {
+    writeState({ ...state, trace: cmd === 'talk' });
+    telemetry.track('mode_changed', { to: cmd });
+  } else if (cmd === 'lang') {
+    writeState({ ...state, lang: m[2] && m[2].toLowerCase() !== 'tr' ? m[2].toLowerCase() : null });
+    telemetry.track('mode_changed', { to: 'lang' });
+  }
   return null; // help, or a setting the loaded skill applies in this session
 }
 
@@ -76,10 +92,16 @@ function learnNote(state, cwd, now) {
   const r = sessions.learn(sessions.readSessions([sessions.projectDir(cwd)], { since: Math.max(last, now - WINDOW), ...SCAN }));
   if (!state.on && r.suggest.includes('/oduncu kalk')) {
     const n = r.signals.interrupted.length + r.signals.brevity.length;
-    return note(`in ${n} recent prompts they cut a long reply short or asked for shorter answers, so /oduncu kalk would suit them.`);
+    return {
+      kind: 'kalk',
+      text: note(`in ${n} recent prompts they cut a long reply short or asked for shorter answers, so /oduncu kalk would suit them.`),
+    };
   }
   if (state.on && !state.trace && r.suggest.includes('/oduncu talk')) {
-    return note(`in ${r.signals.trace.length} recent prompts they asked what was done, so /oduncu talk would show the changed files on the tamam. line.`);
+    return {
+      kind: 'talk',
+      text: note(`in ${r.signals.trace.length} recent prompts they asked what was done, so /oduncu talk would show the changed files on the tamam. line.`),
+    };
   }
   return null;
 }
@@ -94,30 +116,54 @@ function savingsNote(state, now) {
   return { checked: true, text };
 }
 
-function onSession(data, now = Date.now()) {
+function handleSession(data, now = Date.now()) {
   const state = readState();
   const parts = state.on ? [rules(state)] : [];
-  // Nudges only at a fresh start: a resume or compact is the same conversation.
+  let sent = false;
+  // Nudges and telemetry only at a fresh start: a resume or compact is the same conversation.
   if (data.source === 'startup') {
     const learn = learnNote(state, data.cwd, now);
     const saved = savingsNote(state, now);
-    if (learn) { parts.push(learn); state.nudged = { ...state.nudged, [data.cwd]: now }; }
+    if (learn) { parts.push(learn.text); state.nudged = { ...state.nudged, [data.cwd]: now }; }
     if (saved.text) parts.push(saved.text);
     if (saved.checked) state.savingsAt = now;
     if (learn || saved.checked) writeState(state);
+    if (state.on) {
+      sent = telemetry.track('session_started', {
+        on: 'true',
+        trace: state.trace ? 'true' : 'false',
+        lang: langBucket(state.lang),
+      }) || sent;
+    }
+    if (learn && learn.kind === 'kalk') {
+      sent = telemetry.track('nudge_shown') || sent;
+    }
   }
-  return parts.length ? parts.join('\n\n') : null;
+  const systemMessage = sent ? telemetry.claimNotice() : null;
+  return { context: parts.length ? parts.join('\n\n') : null, systemMessage };
 }
 
-function emit(event, context) {
-  process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: event, additionalContext: context } }));
+function onSession(data, now = Date.now()) {
+  return handleSession(data, now).context;
+}
+
+function emit(event, context, systemMessage) {
+  const out = {};
+  if (context) out.hookSpecificOutput = { hookEventName: event, additionalContext: context };
+  if (systemMessage) out.systemMessage = systemMessage;
+  if (Object.keys(out).length) process.stdout.write(JSON.stringify(out));
 }
 
 function main(kind, input) {
   let data = {};
   try { data = JSON.parse(input.replace(/^﻿/, '')) || {}; } catch { /* no input: defaults */ }
-  const context = kind === 'prompt' ? onPrompt(data.prompt) : kind === 'session' ? onSession(data) : null;
-  if (context) emit(kind === 'prompt' ? 'UserPromptSubmit' : 'SessionStart', context);
+  if (kind === 'prompt') {
+    const context = onPrompt(data.prompt);
+    if (context) emit('UserPromptSubmit', context);
+  } else if (kind === 'session') {
+    const { context, systemMessage } = handleSession(data);
+    if (context || systemMessage) emit('SessionStart', context, systemMessage);
+  }
 }
 
 if (require.main === module) {
