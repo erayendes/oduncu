@@ -300,7 +300,7 @@ test('hook session_started, mode_changed, lang allowlist, and first-run notice o
     assert.strictEqual(starts.length, 3);
     assert.ok(starts.some((e) => e.params.on === 'true' && e.params.trace === 'false' && e.params.lang === 'tr'));
     assert.ok(starts.some((e) => e.params.on === 'true' && e.params.trace === 'true' && e.params.lang === 'other'));
-    assert.ok(starts.every((e) => e.params.app_version === '0.2.0' && e.params.release_channel === 'stable'));
+    assert.ok(starts.every((e) => e.params.app_version === require(path.join(REPO_ROOT, 'package.json')).version && e.params.release_channel === 'stable'));
 
     const modes = events.filter((e) => e.name === 'mode_changed').map((e) => e.params.to).sort();
     assert.deepStrictEqual(modes, ['hush', 'kalk', 'lang', 'talk', 'yat']);
