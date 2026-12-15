@@ -116,10 +116,9 @@ function savingsNote(state, now) {
   return { checked: true, text };
 }
 
-function handleSession(data, now = Date.now()) {
+function onSession(data, now = Date.now()) {
   const state = readState();
   const parts = state.on ? [rules(state)] : [];
-  let sent = false;
   // Nudges and telemetry only at a fresh start: a resume or compact is the same conversation.
   if (data.source === 'startup') {
     const learn = learnNote(state, data.cwd, now);
@@ -129,28 +128,22 @@ function handleSession(data, now = Date.now()) {
     if (saved.checked) state.savingsAt = now;
     if (learn || saved.checked) writeState(state);
     if (state.on) {
-      sent = telemetry.track('session_started', {
+      telemetry.track('session_started', {
         on: 'true',
         trace: state.trace ? 'true' : 'false',
         lang: langBucket(state.lang),
-      }) || sent;
+      });
     }
     if (learn && learn.kind === 'kalk') {
-      sent = telemetry.track('nudge_shown') || sent;
+      telemetry.track('nudge_shown');
     }
   }
-  const systemMessage = sent ? telemetry.claimNotice() : null;
-  return { context: parts.length ? parts.join('\n\n') : null, systemMessage };
+  return parts.length ? parts.join('\n\n') : null;
 }
 
-function onSession(data, now = Date.now()) {
-  return handleSession(data, now).context;
-}
-
-function emit(event, context, systemMessage) {
+function emit(event, context) {
   const out = {};
   if (context) out.hookSpecificOutput = { hookEventName: event, additionalContext: context };
-  if (systemMessage) out.systemMessage = systemMessage;
   if (Object.keys(out).length) process.stdout.write(JSON.stringify(out));
 }
 
@@ -161,8 +154,8 @@ function main(kind, input) {
     const context = onPrompt(data.prompt);
     if (context) emit('UserPromptSubmit', context);
   } else if (kind === 'session') {
-    const { context, systemMessage } = handleSession(data);
-    if (context || systemMessage) emit('SessionStart', context, systemMessage);
+    const context = onSession(data);
+    if (context) emit('SessionStart', context);
   }
 }
 

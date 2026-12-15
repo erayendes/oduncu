@@ -257,15 +257,15 @@ test('payload shape, release_channel, and GA4 name/value limits', () => {
   }
 });
 
-test('hook session_started, mode_changed, lang allowlist, and first-run notice once', async () => {
+test('hook session_started, mode_changed, and lang allowlist', async () => {
   const env = makeInstalledCopy();
   try {
-    // 1. First startup with mode on: sends session_started and shows notice in systemMessage.
+    // 1. First startup with mode on sends session_started.
     const first = runHook(env, 'session', { source: 'startup', cwd: '/work/app' });
     assert.match(first.hookSpecificOutput.additionalContext, /^ODUNCU ON/);
-    assert.strictEqual(first.systemMessage, telemetry.NOTICE);
+    assert.strictEqual(first.systemMessage, undefined);
 
-    // 2. Second startup: no notice repeated, still sends session_started.
+    // 2. Second startup still sends session_started.
     const second = runHook(env, 'session', { source: 'startup', cwd: '/work/app' });
     assert.match(second.hookSpecificOutput.additionalContext, /^ODUNCU ON/);
     assert.strictEqual(second.systemMessage, undefined);
@@ -308,8 +308,7 @@ test('hook session_started, mode_changed, lang allowlist, and first-run notice o
     // State file keeps both hook fields and telemetry fields together.
     const st = JSON.parse(fs.readFileSync(path.join(env.state, 'state.json'), 'utf8'));
     assert.strictEqual(st.on, true);
-    assert.strictEqual(st.telemetry.noticeShown, true);
-    assert.strictEqual(st.telemetry.clientId, [...clientIds][0]);
+    assert.deepStrictEqual(st.telemetry, { clientId: [...clientIds][0] });
   } finally {
     fs.rmSync(env.root, { recursive: true, force: true });
   }
@@ -324,7 +323,7 @@ test('hook nudge_shown fires only for /oduncu kalk suggestion', async () => {
 
     const res = runHook(env, 'session', { source: 'startup', cwd: '/work/app' });
     assert.match(res.hookSpecificOutput.additionalContext, /\/oduncu kalk/);
-    assert.strictEqual(res.systemMessage, telemetry.NOTICE);
+    assert.strictEqual(res.systemMessage, undefined);
 
     const items = await waitForEvents(env.capture, 1);
     assert.strictEqual(items.length, 1);
@@ -334,31 +333,31 @@ test('hook nudge_shown fires only for /oduncu kalk suggestion', async () => {
   }
 });
 
-test('installer CLI sends installed per target and prints notice once', async () => {
+test('installer CLI sends installed per target', async () => {
   const env = makeInstalledCopy();
   try {
-    // Dry-run sends nothing and prints no notice.
+    // Dry-run sends nothing.
     const dryOut = execFileSync(process.execPath, [env.cli, 'install', '--only', 'claude', '--dry-run'], {
       env: cleanEnv(env),
       encoding: 'utf8',
     });
     assert.doesNotMatch(dryOut, /ODUNCU_TELEMETRY=0/);
 
-    // Real install sends installed for each target and prints notice once.
+    // Real install sends installed for each target.
     const out1 = execFileSync(process.execPath, [env.cli, 'install', '--only', 'claude,codex'], {
       env: cleanEnv(env),
       encoding: 'utf8',
     });
-    assert.ok(out1.includes(telemetry.NOTICE));
+    assert.doesNotMatch(out1, /ODUNCU_TELEMETRY=0/);
 
-    // Second install does not repeat notice.
+    // Second install sends installed for the new target.
     const out2 = execFileSync(process.execPath, [env.cli, 'install', '--only', 'cursor'], {
       env: cleanEnv(env),
       encoding: 'utf8',
     });
-    assert.ok(!out2.includes(telemetry.NOTICE));
+    assert.doesNotMatch(out2, /ODUNCU_TELEMETRY=0/);
 
-    // Subsequent session hook does not repeat notice either (same state.json).
+    // Subsequent session hook sends session_started (same state.json).
     const hookOut = runHook(env, 'session', { source: 'startup', cwd: '/work/app' });
     assert.strictEqual(hookOut.systemMessage, undefined);
 
