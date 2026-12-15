@@ -46,22 +46,17 @@ function install() {
     console.log('Or install everywhere:  npx oduncu install --all');
     process.exit(1);
   }
-  let sent = false;
   for (const t of list) {
     const dest = path.join(t.dir, 'oduncu');
     if (dry) { console.log(`would install  ${t.label.padEnd(24)} ${dest}`); continue; }
     fs.mkdirSync(dest, { recursive: true });
     fs.cpSync(SRC, dest, { recursive: true });
     console.log(`installed      ${t.label.padEnd(24)} ${dest}`);
-    sent = telemetry.track('installed', { target: t.id }) || sent;
+    telemetry.track('installed', { target: t.id });
   }
   if (!dry) {
     console.log('');
     console.log('Start it with  /oduncu kalk   ·  list commands with  /oduncu help');
-    if (sent) {
-      const notice = telemetry.claimNotice();
-      if (notice) console.log(notice);
-    }
   }
 }
 

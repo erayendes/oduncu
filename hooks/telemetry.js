@@ -13,9 +13,6 @@ const { spawn, spawnSync } = require('child_process');
 const GA4_MEASUREMENT_ID = 'G-SW40NTERC5';
 const GA4_API_SECRET = '0sw1uxvHR_-shlFrCbykYA';
 
-const NOTICE =
-  'oduncu collects anonymous usage data: version, event names and settings. It never sends prompts, paths or file contents. Turn it off with ODUNCU_TELEMETRY=0. Details: https://github.com/erayendes/oduncu#telemetry';
-
 const PKG_ROOT = path.resolve(__dirname, '..');
 const NAME_RE = /^[a-z][a-z0-9_]{0,39}$/;
 const MAX_PARAMS = 25;
@@ -111,19 +108,6 @@ function ensureClientId(env = process.env) {
   raw.telemetry = t;
   try { writeRawState(file, raw); } catch { /* never fail */ }
   return t.clientId;
-}
-
-function claimNotice(env = process.env, root = PKG_ROOT) {
-  if (!isEnabled(env, root)) return null;
-  const file = getStateFile(env);
-  const raw = readRawState(file);
-  const t = raw.telemetry && typeof raw.telemetry === 'object' ? { ...raw.telemetry } : {};
-  if (t.noticeShown === true) return null;
-  if (typeof t.clientId !== 'string' || !t.clientId) t.clientId = crypto.randomUUID();
-  t.noticeShown = true;
-  raw.telemetry = t;
-  try { writeRawState(file, raw); } catch { /* never fail */ }
-  return NOTICE;
 }
 
 function sanitizeParams(params, base) {
@@ -260,9 +244,7 @@ if (require.main === module && process.argv[2] === 'send') {
 module.exports = {
   GA4_MEASUREMENT_ID,
   GA4_API_SECRET,
-  NOTICE,
   track,
-  claimNotice,
   isEnabled,
   isOptedOut,
   isNotAUser,

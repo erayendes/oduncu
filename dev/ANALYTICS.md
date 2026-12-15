@@ -9,16 +9,15 @@
   - `GA4_MEASUREMENT_ID = 'G-SW40NTERC5'`
   - `GA4_API_SECRET`: the constant in `hooks/telemetry.js`
 - **Non-blocking delivery:** `track(name, params)` builds the JSON payload and spawns a detached child process (`node hooks/telemetry.js send <base64-json>`, `stdio: 'ignore'`, `detached: true`, `child.unref()`). The child performs one `fetch` POST with `AbortSignal.timeout(1500)`, swallows all errors, and exits 0.
-- **Identity & first-run notice:** Stored in the existing `state.json` (in `ODUNCU_STATE_DIR` or `$XDG_CONFIG_HOME/oduncu` / `%APPDATA%\oduncu`) under `telemetry: { clientId, noticeShown }`. No second directory is created.
+- **Identity:** Stored in the existing `state.json` (in `ODUNCU_STATE_DIR` or `$XDG_CONFIG_HOME/oduncu` / `%APPDATA%\oduncu`) under `telemetry: { clientId }`. No second directory is created.
   - `clientId`: random UUID v4 (`crypto.randomUUID()`).
-  - `noticeShown`: shown once per machine — in `systemMessage` on the first Claude Code `SessionStart` hook that sends an event, or on `stdout` on the first `oduncu install`. Never shown when telemetry is off.
 
 ## Environment Variables & Gating Rules
 
 1. **User opt-out (highest priority, overrides everything including debug):**
    - `ODUNCU_TELEMETRY` set to `0`, `false`, or `off` (case-insensitive)
    - `DO_NOT_TRACK` set to `1` or `true` (case-insensitive)
-   - When opted out, `track()` sends nothing, spawns nothing, writes no telemetry state, and suppresses the notice.
+   - When opted out, `track()` sends nothing, spawns nothing, writes no telemetry state.
 2. **Non-user environments (disabled by default):**
    - `CI` is set (non-empty)
    - `NODE_ENV=test`
