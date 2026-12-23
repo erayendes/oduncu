@@ -13,6 +13,7 @@
     "LICENSE"
   ],
   "scripts": {
+    "set-version": "node scripts/set-version.mjs",
     "test": "node --test && node bin/oduncu.js where"
   },
   "keywords": [
